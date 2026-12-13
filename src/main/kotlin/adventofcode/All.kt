@@ -1,7 +1,7 @@
 package adventofcode
 
 fun main() {
-    runYear(year = 2020,
+    runYear(year = 2026,
         test = false,
         verbose = false)
 }
