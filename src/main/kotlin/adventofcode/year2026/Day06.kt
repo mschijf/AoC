@@ -18,7 +18,7 @@ class Day06(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Obscured Air
     val lightIDs = adjList.keys
 
     override fun resultPartOne(): Any {
-        var tobeChecked = lightIDs.toMutableSet()
+        val tobeChecked = lightIDs.toMutableSet()
         var remove = adjList.filterValues { it.size == 2 }.keys
         tobeChecked -= remove
         while (tobeChecked.size > 1) {
@@ -59,7 +59,7 @@ class Day06(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Obscured Air
     }
 
     private fun List<List<Int>>.findId(id: Int): Point {
-        grid.forEachIndexed { y, row -> row.forEachIndexed { x, v -> if (v == id) return pos(x,y) } }
+        this.forEachIndexed { y, row -> row.forEachIndexed { x, v -> if (v == id) return pos(x,y) } }
         throw IllegalStateException("No if found in grid with id $id")
     }
 
@@ -128,9 +128,4 @@ class Day06(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Obscured Air
     }
 
 }
-
-private class Grid {
-
-}
-
 
