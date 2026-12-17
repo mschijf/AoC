@@ -4,7 +4,6 @@ import adventofcode.PuzzleSolverAbstract
 import tool.coordinate.twodimensional.Point
 import tool.coordinate.twodimensional.pos
 import tool.coordinate.twodimensional.printAsGrid
-import kotlin.math.cos
 
 fun main() {
     Day09(test=true).showResult()
@@ -13,6 +12,7 @@ fun main() {
 class Day09(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Peaceful Parlor", hasInputFile = true) {
 
     private var mainboard = inputLines.asGrid().toMutableMap()
+    private val circuitLength = mainboard.values.count { it != '#' }
 
     override fun resultPartOne(): Any {
         //mainboard.printAsGrid { it.toString() }
@@ -22,36 +22,42 @@ class Day09(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Peaceful Par
         return printTime()
     }
 
-//    override fun resultPartTwo(): Any {
-//        val cost = recursive()
-//        println()
-//        mainboard.printAsGrid { it.toString() }
-//        return cost
-//    }
+    override fun resultPartTwo(): Any {
+        iterateAsFarAsPossible()
+        val cost = recursive()
+        println()
+        mainboard.printAsGrid { it.toString() }
+        return cost
+    }
+
+    private val wrongCandidates = mutableMapOf<Pair<Point, Int>, MutableSet<Char>>()
 
     private fun recursive(): Long {
         if (isOneBigLoop()) {
             return printTime()
         }
 
-        val copy = mainboard.toMutableMap()
-        iterateAsFarAsPossible()
 
-        val damagedField = mainboard.filter { it.value == '.' }.minByOrNull{it.key.candidateTraces().count()}?.key
+        val damagedField = mainboard.filter { it.value == '.' }.minByOrNull{ it.key.candidateTraces().count() }?.key
         if (damagedField == null) {
             if (isOneBigLoop())
                 return printTime()
         } else {
+
             damagedField.candidateTraces().forEach { candidateTrace ->
+                val copy = mainboard.toMutableMap()
+
                 mainboard[damagedField] = candidateTrace
-                val value = recursive()
-                if (value > 0) {
-                    return value
+                iterateAsFarAsPossible()
+                if (!damagedField.inSmallerLoop()) {
+                    val value = recursive()
+                    if (value > 0) {
+                        return value
+                    }
                 }
-                mainboard[damagedField] = '.'
+                mainboard = copy.toMutableMap()
             }
         }
-        mainboard = copy.toMutableMap()
         return 0
     }
 
@@ -66,9 +72,25 @@ class Day09(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Peaceful Par
                 current = current.nextPoint(tmp)
                 count++
             }
-            return mainboard.values.count { it != '#' } == count
+            return count == circuitLength
         }
         return false
+    }
+
+    private fun Point.inSmallerLoop():Boolean {
+        var count = 1
+        var prev = this
+        var current = prev.aNextPoint()
+        while (current != this && current.value() !in "#.") {
+            val tmp = prev
+            prev = current
+            current = current.nextPoint(tmp)
+            count++
+        }
+        return if (current == this)
+            count < circuitLength
+        else
+            false
     }
 
     private fun Point.nextPoint(prevPoint: Point): Point {
@@ -82,6 +104,19 @@ class Day09(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Peaceful Par
             else -> throw IllegalArgumentException("unexpected value")
         }
     }
+
+    private fun Point.aNextPoint(): Point {
+        return when (this.value()) {
+            'F' ->  if (this.down().value() !in ".#") this.right() else this.down()
+            'L' ->  if (this.up().value() !in ".#") this.right() else this.up()
+            'J' ->  if (this.up().value() !in ".#") this.left() else this.up()
+            '7' ->  if (this.down().value() !in ".#") this.left() else this.down()
+            '-' ->  if (this.left().value() !in ".#") this.right() else this.left()
+            '|' ->  if (this.up().value() !in ".#") this.down() else this.up()
+            else -> throw IllegalArgumentException("unexpected value")
+        }
+    }
+
 
     private fun iterateAsFarAsPossible() {
         var changed = true
@@ -101,15 +136,9 @@ class Day09(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Peaceful Par
 
     private fun Point.deduce() {
         if (this.isDamaged()) {
-            when {
-                this.readyFor('7') -> mainboard[this] = '7'
-                this.readyFor('L') -> mainboard[this] = 'L'
-                this.readyFor('J') -> mainboard[this] = 'J'
-                this.readyFor('F') -> mainboard[this] = 'F'
-                this.readyFor('-') -> mainboard[this] = '-'
-                this.readyFor('|') -> mainboard[this] = '|'
-                else -> {}
-            }
+            val cand = this.candidateTraces()
+            if (cand.size == 1)
+                mainboard[this] = cand.first()
         }
     }
 
@@ -125,85 +154,25 @@ class Day09(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Peaceful Par
 
     private fun Point.isDamaged(): Boolean = this.value() == '.'
 
-    private fun Point.readyFor(ch:Char) : Boolean {
-        return when (ch) {
-            'F' -> this.readyForF()
-            '7' -> this.readyFor7()
-            'L' -> this.readyForL()
-            'J' -> this.readyForJ()
-            '-' -> readyForDash()
-            '|' -> readyForPipe()
-            else -> throw IllegalArgumentException("unknown char $ch")
-        }
-    }
-
-    private fun Point.readyForF(): Boolean {
-        return (this.upBlocked() && this.leftBlocked() && this.right().value() in "J7-." && this.down().value() in "LJ|.")
-                ||
-                (this.right().value() in "J7-" && this.down().value() in "LJ|")
-                ||
-                ((this.neighbors().count{it.isDamaged()} == 1) && (this.leftBlocked() && this.upBlocked()) && ((this.right().value() in "7J-") || (this.down().value() in "|JL")))
-    }
-
-    private fun Point.readyFor7(): Boolean {
-        return this.upBlocked() && this.rightBlocked() && this.left().value() in "LF-." && this.down().value() in "LJ|."
-                ||
-                (this.left().value() in "FL-" && this.down().value() in "LJ|")
-                ||
-                (((this.neighbors().count{it.isDamaged()} == 1)) && (this.upBlocked() && this.rightBlocked()) && ((this.left().value() in "LF-") || (this.down().value() in "|JL")))
-    }
-
-    private fun Point.readyForL(): Boolean {
-        return this.downBlocked() && this.leftBlocked() && this.right().value() in "J7-." && this.up().value() in "7F|."
-                ||
-                (this.right().value() in "J7-" && this.up().value() in "F7|")
-                ||
-                ((this.neighbors().count{it.isDamaged()} == 1) && (this.leftBlocked() && this.downBlocked()) && ((this.right().value() in "7J-") || (this.up().value() in "|7F")))
-    }
-
-    private fun Point.readyForJ(): Boolean {
-        return this.downBlocked() && this.rightBlocked() && this.left().value() in "LF-." && this.up().value() in "7F|."
-                ||
-                (this.left().value() in "LF-" && this.up().value() in "F7|")
-                ||
-                ((this.neighbors().count{it.isDamaged()} == 1) && (this.downBlocked() && this.rightBlocked()) && ((this.left().value() in "FL-") || (this.up().value() in "|7F")))
-    }
-
-    private fun Point.readyForDash(): Boolean {
-        return (this.left().value() in "-LF" && this.right().value() in "-7J")
-                ||
-                ((this.neighbors().count{it.isDamaged()} == 1) && (this.upBlocked() && this.downBlocked()) && ((this.left().value() in "FL-") || (this.right().value() in "-J7")))
-                ||
-                (this.upBlocked() && this.downBlocked() && this.left().value() in ".FL" && this.right().value() in ".7J")
-    }
-
-    private fun Point.readyForPipe(): Boolean {
-        return (this.up().value() in "|7F" && this.down().value() in "|LJ")
-                ||
-                ((this.neighbors().count{it.isDamaged()} == 1) && (this.leftBlocked() && this.rightBlocked() && ((this.up().value() in "|F7") || (this.down().value() in "|JL"))))
-                ||
-                (this.leftBlocked() && this.rightBlocked() && this.up().value() in ".F7" && this.down().value() in ".LJ")
-    }
-
-    private fun Point.candidateTraces(): Set<Char> {
-        val candidateSet = mutableSetOf<Char>('L', '7', 'J', 'F', '-', '|')
+    private fun Point.candidateTraces(): List<Char> {
+        val candidateList = mutableListOf<Char>('-', '|', 'L', '7', 'J', 'F')
         if (this.upBlocked())
-            candidateSet -= setOf('L', '|', 'J')
+            candidateList -= setOf('L', '|', 'J')
         if (this.downBlocked())
-            candidateSet -= setOf('F', '|', '7')
+            candidateList -= setOf('F', '|', '7')
         if (this.leftBlocked())
-            candidateSet -= setOf('J', '-', '7')
+            candidateList -= setOf('J', '-', '7')
         if (this.rightBlocked())
-            candidateSet -= setOf('L', '-', 'F')
-//        if (this.left().value() == 'L')
-//            candidateSet -= '7'
-//        if (this.right().value() == '7')
-//            candidateSet -= 'L'
-//        if (this.left().value() == 'F')
-//            candidateSet -= 'J'
-//        if (this.right().value() == 'J')
-//            candidateSet -= 'F'
-        return candidateSet
+            candidateList -= setOf('L', '-', 'F')
+        if (this.left().value() in "-FL")
+            candidateList -= setOf('|', 'F', 'L')
+        if (this.right().value() in "-7J")
+            candidateList -= setOf('|', '7', 'J')
+        if (this.down().value() in "|JL")
+            candidateList -= setOf('-', 'J', 'L')
+        if (this.up().value() in "|7F")
+            candidateList -= setOf('-', '7', 'F')
+        return candidateList
     }
 
     private fun printTime(): Long {
