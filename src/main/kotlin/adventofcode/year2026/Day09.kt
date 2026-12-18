@@ -2,32 +2,39 @@ package adventofcode.year2026
 
 import adventofcode.PuzzleSolverAbstract
 import tool.coordinate.twodimensional.Point
-import tool.coordinate.twodimensional.printAsGrid
 
 fun main() {
-    Day09(test=true).showResult()
+    Day09(test=false).showResult()
 }
 
 class Day09(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Peaceful Parlor", hasInputFile = true) {
 
-    private var mainboard = inputLines.asGrid().mapValues { GridData.of(it.value) }
-    private val traceTotal = mainboard.values.count { it.getValue() != '#' }
+    private var mainboard = inputLines.asGrid().mapValues { GridData.of(it.value) }.toMutableMap()
+    private val traceTotal = mainboard.values.count { it.value != '#' }
 
     override fun resultPartOne(): Any {
         mainboard.keys.forEach { p -> p.updatePossibilities() }
         //mainboard.printAsGrid { it.toString() }
         iterateAsFarAsPossible()
-        println()
-        mainboard.printAsGrid { it.getValue().toString() }
+//        println()
+//        mainboard.printAsGrid { it.value.toString() }
         return printTime()
     }
 
     override fun resultPartTwo(): Any {
-        recursive()
-        println()
-        mainboard.printAsGrid { it.getValue().toString() }
+        while (deduceAllDoublePossFields()) {
+            //nop
+        }
+//        println()
+//        mainboard.printAsGrid { it.value.toString() }
+//
+//        println()
+//        println("left over damages ${mainboard.count { c -> c.value.value == '.'  }}")
+//        println("left over doubleposs ${mainboard.count { c -> c.value.getPossSize() == 2  }}")
 
-        return "todo"
+        if (mainboard.count { c -> c.value.value == '.'  } == 0)
+            return printTime()
+        return "NOT FOUND, further investigation necessary"
     }
 
 
@@ -49,45 +56,52 @@ class Day09(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Peaceful Par
         return changed
     }
 
-    private fun Point.setOnlyValue() {
-        mainboard[this]!!.setTheOnlyPossibleValue()
-        this.updateNeighbors()
-    }
-    private fun Point.updateValue(withValue: Char) {
-        mainboard[this]!!.setValue(withValue)
-        this.updateNeighbors()
-    }
-
     private fun Point.updateNeighbors() {
         this.neighbors().filter { it in mainboard.keys}.forEach { nb ->
             nb.updatePossibilities()
         }
     }
 
+    private fun Point.setOnlyValue() {
+        mainboard[this] = mainboard[this]!!.setTheOnlyPossibleValue()
+        this.updateNeighbors()
+    }
+
+    private fun Point.updateValue(withValue: Char) {
+        mainboard[this] = mainboard[this]!!.setValue(withValue)
+        this.updateNeighbors()
+    }
+
     private fun Point.updatePossibilities() {
+        val result = mainboard[this]!!.poss.toMutableSet()
         if (this.up().value() in setOf('#', 'L', 'J', '-'))
-            mainboard[this]!!.removePossibilities(setOf('|', 'L', 'J'))
+            result -= setOf('|', 'L', 'J')
         if (this.up().value() in setOf('7', '|', 'F'))
-            mainboard[this]!!.removePossibilities(setOf('7', '-', 'F'))
+            result -= setOf('7', '-', 'F')
 
         if (this.down().value() in setOf('#', '7', 'F', '-'))
-            mainboard[this]!!.removePossibilities(setOf('|', '7', 'F'))
+            result -= setOf('|', '7', 'F')
         if (this.down().value() in setOf('L', '|', 'J'))
-            mainboard[this]!!.removePossibilities(setOf('L', '-', 'J'))
+            result -= setOf('L', '-', 'J')
 
         if (this.left().value() in setOf('#', '7', 'J', '|'))
-            mainboard[this]!!.removePossibilities(setOf('-', '7', 'J'))
+            result -= setOf('-', '7', 'J')
         if (this.left().value() in setOf('F', '-', 'L'))
-            mainboard[this]!!.removePossibilities(setOf('F', '|', 'L'))
+            result -= setOf('F', '|', 'L')
 
         if (this.right().value() in setOf('#', 'F', 'L', '|'))
-            mainboard[this]!!.removePossibilities(setOf('-', 'F', 'L'))
+            result -= setOf('-', 'F', 'L')
         if (this.right().value() in setOf('7', '-', 'J'))
-            mainboard[this]!!.removePossibilities(setOf('7', '|', 'J'))
+            result -= setOf('7', '|', 'J')
+        mainboard[this] = mainboard[this]!!.setPoss(result)
+    }
+
+    private fun Point.remvoePossibility(notPossible: Char) {
+        mainboard[this] = mainboard[this]!!.setPoss(mainboard[this]!!.poss - notPossible)
     }
 
     private fun Point.data() = mainboard[this]?: GridData.of('#')
-    private fun Point.value() = mainboard[this]?.getValue()?:'#'
+    private fun Point.value() = mainboard[this]?.value?:'#'
     private fun Point.isDamaged(): Boolean = this.value() == '.'
 
     private fun printTime(): Long {
@@ -133,60 +147,88 @@ class Day09(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Peaceful Par
         }
     }
 
-    private fun recursive() {
-        val x = mainboard.count { c -> c.value.getPossSize() == 2  }
-        println(x)
+    private fun deduceAllDoublePossFields(): Boolean {
+        var result = false
         mainboard.filter { c -> c.value.getPossSize() == 2  }.forEach { tpc ->
-            val copy = mainboard
-            val poss = tpc.value.getPossValues()
-            val c1 = poss.first()
-            tpc.key.updateValue(c1)
-            iterateAsFarAsPossible()
-            val cycleLength = tpc.key.inCycle()
-            println("Cycle after ${tpc.key} = '$c1': $cycleLength (should be $traceTotal)")
-            mainboard = copy
-            return;
+            val poss = tpc.value.getPossValues() //todo klopt niet, zou 0 (of midner dan 2 kunnen zijn
+
+            when(deduceDoublePoss(tpc, poss.first(), poss.last())) {
+                CycleType.NO_CYCLE ->
+                    when (deduceDoublePoss(tpc, poss.last(), poss.first())) {
+                        CycleType.COMPLETE_CYCLE -> return true
+                        CycleType.SHORT_CYCLE -> result = true
+                        CycleType.NO_CYCLE -> {} //nop
+                    }
+                CycleType.COMPLETE_CYCLE ->
+                    return true
+                CycleType.SHORT_CYCLE ->
+                    result = true
+            }
+        }
+        return result
+    }
+
+    private fun deduceDoublePoss(tpc: Map.Entry<Point, GridData>, c1: Char, c2: Char): CycleType {
+        val copy = mainboard.toMutableMap()
+
+        tpc.key.updateValue(c1)
+        iterateAsFarAsPossible()
+        val cycleLength = tpc.key.inCycle()
+        mainboard = copy
+
+        if (cycleLength != -1) {
+            if (cycleLength < traceTotal) {
+                // dit is een verkeerde keuze, want levert een te korte cycle op.
+                // de andere moet dus de goede zijn
+                tpc.key.updateValue(c2)
+                iterateAsFarAsPossible()
+                return CycleType.SHORT_CYCLE
+            } else {
+                // volle cycle gevonden. Klaar!
+                tpc.key.updateValue(c1)
+                iterateAsFarAsPossible()
+                return CycleType.COMPLETE_CYCLE
+            }
+
+        } else {
+            tpc.key.updatePossibilities()
+            return CycleType.NO_CYCLE
         }
     }
+
 
 }
 
 //----------------------------------------------------------------------------------------------------------------------
 
-class GridData(iValue: Char, iPoss: MutableSet<Char>) {
-    private var value: Char = iValue
-    private val poss: MutableSet<Char> = iPoss
-
+data class GridData(val value: Char, val poss: Set<Char>) {
     companion object {
         fun of(initialValue: Char): GridData {
             return GridData(
-                iValue = initialValue,
-                iPoss = if (initialValue == '.') mutableSetOf('F', 'L', 'J', '7', '|', '-') else mutableSetOf())
+                value = initialValue,
+                poss = if (initialValue == '.') setOf('F', 'L', 'J', '7', '|', '-') else emptySet()
+            )
         }
     }
 
-    fun getValue() = value
-
-    fun setTheOnlyPossibleValue() {
+    fun setTheOnlyPossibleValue(): GridData {
         if (poss.size != 1)
             throw Exception("poss size is niet 1")
-        setValue(poss.first())
+        return setValue(poss.first())
     }
 
-    fun setValue(aValue: Char) {
-        value = aValue
-        poss.clear()
+    fun setValue(aValue: Char): GridData {
+        return GridData(aValue, emptySet())
     }
 
-    fun removePossibilities(impossibleSet: Set<Char>) {
-        poss -= impossibleSet
+    fun setPoss(newPoss: Set<Char>): GridData {
+        return GridData(value, newPoss)
     }
 
     fun getPossSize() = poss.size
-    fun getPossValues() = poss.toList()
-
+    fun getPossValues() = poss
 
 }
 
-
+enum class CycleType { NO_CYCLE, SHORT_CYCLE, COMPLETE_CYCLE}
 
