@@ -2,7 +2,6 @@ package adventofcode.year2026
 
 import adventofcode.PuzzleSolverAbstract
 import tool.coordinate.twodimensional.Point
-import tool.coordinate.twodimensional.pos
 import tool.coordinate.twodimensional.printAsGrid
 
 fun main() {
@@ -11,169 +10,85 @@ fun main() {
 
 class Day09(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Peaceful Parlor", hasInputFile = true) {
 
-    private var mainboard = inputLines.asGrid().toMutableMap()
-    private val circuitLength = mainboard.values.count { it != '#' }
+    private var mainboard = inputLines.asGrid().mapValues { GridData.of(it.value) }
+    private val traceTotal = mainboard.values.count { it.getValue() != '#' }
 
     override fun resultPartOne(): Any {
+        mainboard.keys.forEach { p -> p.updatePossibilities() }
         //mainboard.printAsGrid { it.toString() }
         iterateAsFarAsPossible()
         println()
-        mainboard.printAsGrid { it.toString() }
+        mainboard.printAsGrid { it.getValue().toString() }
         return printTime()
     }
 
     override fun resultPartTwo(): Any {
-        iterateAsFarAsPossible()
-        val cost = recursive()
+        recursive()
         println()
-        mainboard.printAsGrid { it.toString() }
-        return cost
-    }
+        mainboard.printAsGrid { it.getValue().toString() }
 
-    private val wrongCandidates = mutableMapOf<Pair<Point, Int>, MutableSet<Char>>()
-
-    private fun recursive(): Long {
-        if (isOneBigLoop()) {
-            return printTime()
-        }
-
-
-        val damagedField = mainboard.filter { it.value == '.' }.minByOrNull{ it.key.candidateTraces().count() }?.key
-        if (damagedField == null) {
-            if (isOneBigLoop())
-                return printTime()
-        } else {
-
-            damagedField.candidateTraces().forEach { candidateTrace ->
-                val copy = mainboard.toMutableMap()
-
-                mainboard[damagedField] = candidateTrace
-                iterateAsFarAsPossible()
-                if (!damagedField.inSmallerLoop()) {
-                    val value = recursive()
-                    if (value > 0) {
-                        return value
-                    }
-                }
-                mainboard = copy.toMutableMap()
-            }
-        }
-        return 0
-    }
-
-    private fun isOneBigLoop(): Boolean {
-        if (mainboard.values.count { it == '.' } == 0) {
-            var count = 1
-            var prev = pos(0,0)
-            var current = pos(1,0)
-            while (current != pos(0,0)) {
-                val tmp = prev
-                prev = current
-                current = current.nextPoint(tmp)
-                count++
-            }
-            return count == circuitLength
-        }
-        return false
-    }
-
-    private fun Point.inSmallerLoop():Boolean {
-        var count = 1
-        var prev = this
-        var current = prev.aNextPoint()
-        while (current != this && current.value() !in "#.") {
-            val tmp = prev
-            prev = current
-            current = current.nextPoint(tmp)
-            count++
-        }
-        return if (current == this)
-            count < circuitLength
-        else
-            false
-    }
-
-    private fun Point.nextPoint(prevPoint: Point): Point {
-        return when (this.value()) {
-            'F' ->  if (this.down() == prevPoint) this.right() else this.down()
-            'L' ->  if (this.up() == prevPoint) this.right() else this.up()
-            'J' ->  if (this.up() == prevPoint) this.left() else this.up()
-            '7' ->  if (this.down() == prevPoint) this.left() else this.down()
-            '-' ->  if (this.left() == prevPoint) this.right() else this.left()
-            '|' ->  if (this.up() == prevPoint) this.down() else this.up()
-            else -> throw IllegalArgumentException("unexpected value")
-        }
-    }
-
-    private fun Point.aNextPoint(): Point {
-        return when (this.value()) {
-            'F' ->  if (this.down().value() !in ".#") this.right() else this.down()
-            'L' ->  if (this.up().value() !in ".#") this.right() else this.up()
-            'J' ->  if (this.up().value() !in ".#") this.left() else this.up()
-            '7' ->  if (this.down().value() !in ".#") this.left() else this.down()
-            '-' ->  if (this.left().value() !in ".#") this.right() else this.left()
-            '|' ->  if (this.up().value() !in ".#") this.down() else this.up()
-            else -> throw IllegalArgumentException("unexpected value")
-        }
+        return "todo"
     }
 
 
     private fun iterateAsFarAsPossible() {
-        var changed = true
-        var nDamaged = mainboard.values.count { it == '.' }
-        while(changed) {
-            deduceMainboard()
-            val nDamagedNew = mainboard.values.count { it == '.' }
-            changed = (nDamagedNew != nDamaged)
-            nDamaged = nDamagedNew
-            //print(".")
+        while(deduceMainboard()) {
+            //do the loop
         }
     }
 
-    private fun deduceMainboard() {
-        mainboard.keys.filter { it.isDamaged() }.forEach { it.deduce() }
+    private fun deduceMainboard(): Boolean {
+        var changed = false
+        mainboard.keys.filter { it.isDamaged() }.forEach {
+
+            if (mainboard[it]!!.getPossSize() == 1) {
+                it.setOnlyValue()
+                changed = true
+            }
+        }
+        return changed
     }
 
-    private fun Point.deduce() {
-        if (this.isDamaged()) {
-            val cand = this.candidateTraces()
-            if (cand.size == 1)
-                mainboard[this] = cand.first()
+    private fun Point.setOnlyValue() {
+        mainboard[this]!!.setTheOnlyPossibleValue()
+        this.updateNeighbors()
+    }
+    private fun Point.updateValue(withValue: Char) {
+        mainboard[this]!!.setValue(withValue)
+        this.updateNeighbors()
+    }
+
+    private fun Point.updateNeighbors() {
+        this.neighbors().filter { it in mainboard.keys}.forEach { nb ->
+            nb.updatePossibilities()
         }
     }
 
-    private fun Point.value() = mainboard[this]?:'#'
+    private fun Point.updatePossibilities() {
+        if (this.up().value() in setOf('#', 'L', 'J', '-'))
+            mainboard[this]!!.removePossibilities(setOf('|', 'L', 'J'))
+        if (this.up().value() in setOf('7', '|', 'F'))
+            mainboard[this]!!.removePossibilities(setOf('7', '-', 'F'))
 
-    private fun Point.upBlocked(): Boolean = this.up().value() in "#JL-"
+        if (this.down().value() in setOf('#', '7', 'F', '-'))
+            mainboard[this]!!.removePossibilities(setOf('|', '7', 'F'))
+        if (this.down().value() in setOf('L', '|', 'J'))
+            mainboard[this]!!.removePossibilities(setOf('L', '-', 'J'))
 
-    private fun Point.downBlocked(): Boolean = this.down().value() in "#7F-"
+        if (this.left().value() in setOf('#', '7', 'J', '|'))
+            mainboard[this]!!.removePossibilities(setOf('-', '7', 'J'))
+        if (this.left().value() in setOf('F', '-', 'L'))
+            mainboard[this]!!.removePossibilities(setOf('F', '|', 'L'))
 
-    private fun Point.leftBlocked(): Boolean = this.left().value() in "#7J|"
+        if (this.right().value() in setOf('#', 'F', 'L', '|'))
+            mainboard[this]!!.removePossibilities(setOf('-', 'F', 'L'))
+        if (this.right().value() in setOf('7', '-', 'J'))
+            mainboard[this]!!.removePossibilities(setOf('7', '|', 'J'))
+    }
 
-    private fun Point.rightBlocked(): Boolean = this.right().value() in "#FL|"
-
+    private fun Point.data() = mainboard[this]?: GridData.of('#')
+    private fun Point.value() = mainboard[this]?.getValue()?:'#'
     private fun Point.isDamaged(): Boolean = this.value() == '.'
-
-    private fun Point.candidateTraces(): List<Char> {
-        val candidateList = mutableListOf<Char>('-', '|', 'L', '7', 'J', 'F')
-        if (this.upBlocked())
-            candidateList -= setOf('L', '|', 'J')
-        if (this.downBlocked())
-            candidateList -= setOf('F', '|', '7')
-        if (this.leftBlocked())
-            candidateList -= setOf('J', '-', '7')
-        if (this.rightBlocked())
-            candidateList -= setOf('L', '-', 'F')
-        if (this.left().value() in "-FL")
-            candidateList -= setOf('|', 'F', 'L')
-        if (this.right().value() in "-7J")
-            candidateList -= setOf('|', '7', 'J')
-        if (this.down().value() in "|JL")
-            candidateList -= setOf('-', 'J', 'L')
-        if (this.up().value() in "|7F")
-            candidateList -= setOf('-', '7', 'F')
-        return candidateList
-    }
 
     private fun printTime(): Long {
         return mainboard.keys.sumOf { it.printTime() }
@@ -193,6 +108,85 @@ class Day09(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Peaceful Par
         return factor * traceCost
     }
 
+    private fun Point.inCycle():Int {
+        var count = 1
+        var prev = this
+        var current = this.nextPoint(null)
+        while (current != this && current.value() !in "#.") {
+            val next = current.nextPoint(prev)
+            prev = current
+            current = next
+            count++
+        }
+        return if (current == this) count else -1
+    }
+
+    private fun Point.nextPoint(prevPoint: Point?): Point {
+        return when (this.value()) {
+            'F' ->  if (prevPoint == null || this.down() == prevPoint) this.right() else this.down()
+            'L' ->  if (prevPoint == null || this.up() == prevPoint) this.right() else this.up()
+            'J' ->  if (prevPoint == null || this.up() == prevPoint) this.left() else this.up()
+            '7' ->  if (prevPoint == null || this.down() == prevPoint) this.left() else this.down()
+            '-' ->  if (prevPoint == null || this.left() == prevPoint) this.right() else this.left()
+            '|' ->  if (prevPoint == null || this.up() == prevPoint) this.down() else this.up()
+            else -> throw IllegalArgumentException("unexpected value")
+        }
+    }
+
+    private fun recursive() {
+        val x = mainboard.count { c -> c.value.getPossSize() == 2  }
+        println(x)
+        mainboard.filter { c -> c.value.getPossSize() == 2  }.forEach { tpc ->
+            val copy = mainboard
+            val poss = tpc.value.getPossValues()
+            val c1 = poss.first()
+            tpc.key.updateValue(c1)
+            iterateAsFarAsPossible()
+            val cycleLength = tpc.key.inCycle()
+            println("Cycle after ${tpc.key} = '$c1': $cycleLength (should be $traceTotal)")
+            mainboard = copy
+            return;
+        }
+    }
+
 }
+
+//----------------------------------------------------------------------------------------------------------------------
+
+class GridData(iValue: Char, iPoss: MutableSet<Char>) {
+    private var value: Char = iValue
+    private val poss: MutableSet<Char> = iPoss
+
+    companion object {
+        fun of(initialValue: Char): GridData {
+            return GridData(
+                iValue = initialValue,
+                iPoss = if (initialValue == '.') mutableSetOf('F', 'L', 'J', '7', '|', '-') else mutableSetOf())
+        }
+    }
+
+    fun getValue() = value
+
+    fun setTheOnlyPossibleValue() {
+        if (poss.size != 1)
+            throw Exception("poss size is niet 1")
+        setValue(poss.first())
+    }
+
+    fun setValue(aValue: Char) {
+        value = aValue
+        poss.clear()
+    }
+
+    fun removePossibilities(impossibleSet: Set<Char>) {
+        poss -= impossibleSet
+    }
+
+    fun getPossSize() = poss.size
+    fun getPossValues() = poss.toList()
+
+
+}
+
 
 
