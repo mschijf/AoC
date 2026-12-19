@@ -1,0 +1,94 @@
+package tool.math
+
+class EquationSolver (
+    eqInputList: List<Equation>) {
+
+    private val eqList = eqInputList.map { MutableEquation (it.terms.toMutableMap(), it.rhs) }.toMutableList()
+    private val checkedEquationList = mutableListOf<Pair<String, MutableEquation>>()
+
+    fun getValueForVariable(variableName: String): Pair<Double, Double> {
+        val eq = checkedEquationList.first{ it.first == variableName }.second
+        val factor = eq.terms[variableName]!!
+        val result = eq.rhs
+        return Pair(result.first / factor, result.second / factor)
+    }
+
+    /*
+     * er is een lijst met vergelijkingen. Iedere vegelijking heeft één 'mainVariabele'
+     * we houden bij een lijst van checked vergelijkingen - in het begin is die leeg
+     * Stel er zitten drie vergelijkinge in checked.
+     *   vgl 1: heeft x als main variabele, vgl 2: y en vgl 3: z
+     *   tevens is er voor gezorgd dat vgl1 geen y en z heeft, vgl 2 geen x en z, en vgl3 geen z en y
+     *
+     *   dan gaan we met vgl 4 aan de slag, met mainvariable q
+     *      als eerste gaan we de mainvariabelen van de eerste drie vergelijkingen elimineren in vgl 4
+     *      ga na dat vgl 4 dan geen x, y en z heeft
+     *      daarna gaan we bij 3 checked equations mbv vgl 4, variabele q elimineren
+     *      en dan stoppen we vgl 4 ook in de checked vergelijkingen
+     *
+     *   het resultaat is dat er nu in checked vergelijkineg, vier vgl zitten
+     *       de eerste heeft x, maar geen y, z en q)
+     *       de tweede heeft y, maar geen x, z en q
+     *       de derde  heeft z, maar geen x, y en q
+     *       de vierde heeft q, maar geen x, y en z
+     *
+     * en zo kunnen we alle vergelijkingen oppakken
+     */
+    fun solve() {
+        for (useEquation in eqList) {
+
+            for ((mainVariable, eq) in checkedEquationList) {
+                useEquation.eliminate(mainVariable, eq)
+            }
+
+            val eqMainVariable = useEquation.terms.keys.firstOrNull() ?: continue
+
+            for ((_, equation) in checkedEquationList) {
+                equation.eliminate(eqMainVariable, useEquation)
+            }
+            checkedEquationList.add( Pair(eqMainVariable, useEquation))
+        }
+    }
+
+    private class MutableEquation(
+        val terms: MutableMap<String, Double>,
+        var rhs: Pair<Double, Double>) {
+
+        private val EPS = 1e-9
+
+
+        fun eliminate(mainVariable: String, other: MutableEquation) {
+            val coefficientOfVariableToBeEliminated = terms[mainVariable] ?: return //if to be eliminated variable is not in this equation, then skip it
+
+            val factor = coefficientOfVariableToBeEliminated / other.terms[mainVariable]!! //?:throw Exception ("Not possible")
+
+            other.terms.forEach { (name, coefficient) ->
+                terms[name] = (terms[name]?:0.0) - factor * coefficient
+            }
+
+            rhs = Pair(rhs.first - factor * other.rhs.first, rhs.second - factor * other.rhs.second)
+
+            terms.remove(mainVariable)
+
+            // check for coefficents that became very small due to Floating point arithmetic.
+            // Theoretically, they should be 0, and cna therefore be removed
+            terms.entries.removeAll { (_, coeff) -> kotlin.math.abs(coeff) <= EPS }
+        }
+
+    }
+}
+
+class Equation(
+    val terms: Map<String, Double>,
+    val rhs: Pair<Double, Double>) {
+
+    override fun toString(): String {
+        val res = StringBuilder()
+        for ((name, coeff) in terms) {
+            res.append("$coeff$name + ")
+        }
+        res.deleteAt(res.length-2).append("= $rhs")
+        return res.toString()
+    }
+}
+
