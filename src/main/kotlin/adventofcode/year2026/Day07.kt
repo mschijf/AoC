@@ -29,17 +29,17 @@ class Day07(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Lava Flows",
          */
 
         val instructionList = inputLines.map { Instruction.of(it) }
-        val eqSolver = EquationSolver(instructionList.map{ it.toEquation() } )
+        val eqSolver = EquationSolver(instructionList.map{ it.toEquation() }, 2 )
         eqSolver.solve()
 
         if (test) {
             val result = eqSolver.getValueForVariable("SHOVEL")
-            println("${result.first.toLong()},${result.second.toLong()}")
+            println("${result[0].toLong()},${result[1].toLong()}")
             return "no solution for test, only for real - reprinting SHOVEL"
         }
 
         val result = eqSolver.getValueForVariable("X")
-        return "${result.first.toLong()},${result.second.toLong()}"
+        return "${result[0].toLong()},${result[1].toLong()}"
     }
 
 
@@ -54,17 +54,17 @@ class Day07(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Lava Flows",
 
     fun InstructionAt.toEquation(): Equation {
         //    A is at 10606,13707
-        return Equation(mapOf(this.name to 1.0), Pair(this.position.x.toDouble(), this.position.y.toDouble()))
+        return Equation(mapOf(this.name to 1.0), listOf(this.position.x.toDouble(), this.position.y.toDouble()))
     }
 
     fun InstructionFrom.toEquation(): Equation {
         //    B is +17,-161 from A --> b = a + (17,-161) --> b - a = (17,-161)
-        return Equation(mapOf(this.name to 1.0, this.from to -1.0), Pair(this.delta.x.toDouble(), this.delta.y.toDouble()))
+        return Equation(mapOf(this.name to 1.0, this.from to -1.0), listOf(this.delta.x.toDouble(), this.delta.y.toDouble()))
     }
 
     fun InstructionBetween.toEquation(): Equation {
         //    D is between E and B --> d = 0.5(e + b) --> d - 0.5(e + b) = (0,0) --> 2d - e - b = (0,0)
-        return Equation(mapOf(this.name to 2.0, this.first to -1.0, this.second to -1.0), Pair(0.0, 0.0))
+        return Equation(mapOf(this.name to 2.0, this.first to -1.0, this.second to -1.0), listOf(0.0, 0.0))
     }
 
 }

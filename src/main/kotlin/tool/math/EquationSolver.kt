@@ -1,16 +1,21 @@
 package tool.math
 
 class EquationSolver (
-    eqInputList: List<Equation>) {
+    eqInputList: List<Equation>,
+    vectorLength: Int) {
 
-    private val eqList = eqInputList.map { MutableEquation (it.terms.toMutableMap(), it.rhs) }.toMutableList()
+    init {
+        if (eqInputList.any { it.rhs.size != vectorLength })
+            throw ExceptionInInitializerError(" input has equations with a vector length of an rhs other than $vectorLength length")
+    }
+
+    private val eqList = eqInputList.map { MutableEquation (it.terms.toMutableMap(), it.rhs.toMutableList()) }.toMutableList()
     private val checkedEquationList = mutableListOf<Pair<String, MutableEquation>>()
 
-    fun getValueForVariable(variableName: String): Pair<Double, Double> {
+    fun getValueForVariable(variableName: String): List<Double> {
         val eq = checkedEquationList.first{ it.first == variableName }.second
         val factor = eq.terms[variableName]!!
-        val result = eq.rhs
-        return Pair(result.first / factor, result.second / factor)
+        return eq.rhs.map { it / factor }
     }
 
     /*
@@ -52,7 +57,7 @@ class EquationSolver (
 
     private class MutableEquation(
         val terms: MutableMap<String, Double>,
-        var rhs: Pair<Double, Double>) {
+        val rhs: MutableList<Double>) {
 
         private val EPS = 1e-9
 
@@ -66,7 +71,9 @@ class EquationSolver (
                 terms[name] = (terms[name]?:0.0) - factor * coefficient
             }
 
-            rhs = Pair(rhs.first - factor * other.rhs.first, rhs.second - factor * other.rhs.second)
+            for (i in rhs.indices) {
+                rhs[i] -=  factor * other.rhs[i]
+            }
 
             terms.remove(mainVariable)
 
@@ -80,7 +87,7 @@ class EquationSolver (
 
 class Equation(
     val terms: Map<String, Double>,
-    val rhs: Pair<Double, Double>) {
+    val rhs: List<Double>) {
 
     override fun toString(): String {
         val res = StringBuilder()
