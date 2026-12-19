@@ -27,17 +27,17 @@ class Day07(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Lava Flows",
          */
 
         val instructionList = inputLines.map { Instruction.of(it) }
-        val eqList = SolveEquationList.of(instructionList)
-        eqList.solve()
+        val eqSolver = SolveEquationList.of(instructionList)
+        eqSolver.solve()
 
         if (test) {
-            println(eqList.checkedEquationMap["SHOVEL"]!!)
+            val result = eqSolver.getValueForVariable("SHOVEL")
+            println("${result.first.toLong()},${result.second.toLong()}")
             return "no solution for test, only for real - reprinting SHOVEL"
         }
 
-        val factor = eqList.checkedEquationMap["X"]!!.terms["X"]!!
-        val result = eqList.checkedEquationMap["X"]!!.rhs
-        return "${(result.first / factor).toLong()},${(result.second / factor).toLong()}"
+        val result = eqSolver.getValueForVariable("X")
+        return "${result.first.toLong()},${result.second.toLong()}"
     }
 }
 
@@ -144,8 +144,7 @@ class InstructionBetween(name: String, val first: String, val second: String): I
 class SolveEquationList(
     val eqList: List<Equation>) {
 
-    val checkedEquationMap = mutableMapOf<String, Equation>()
-    val pivotVars = mutableListOf<Pair<String, Equation>>()
+    val checkedEquationList = mutableListOf<Pair<String, Equation>>()
 
     companion object {
         fun of(instructionList: List<Instruction>): SolveEquationList {
@@ -153,31 +152,78 @@ class SolveEquationList(
         }
     }
 
+    fun getValueForVariable(variableName: String): Pair<Double, Double> {
+        val eq = checkedEquationList.first{ it.first == variableName }.second
+        val factor = eq.terms[variableName]!!
+        val result = eq.rhs
+        return Pair(result.first / factor, result.second / factor)
+    }
+
+
+
+    /*
+     * er is een lijst met vergelijkingen. Iedere vegelijking heeft één 'mainVariabele'
+     * we houden bij een lijst van checked vergelijkingen - in het begin is die leeg
+     * Stel er zitten drie vergelijkinge in checked.
+     *   vgl 1: heeft x als main variabele, vgl 2: y en vgl 3: z
+     *   tevens is er voor gezorgd dat vgl1 geen y en z heeft, vgl 2 geen x en z, en vgl3 geen z en y
+     *
+     *   dan gaan we met vgl 4 aan de slag, met mainvariable q
+     *      als eerste gaan we de mainvariabelen van de eerste drie vergelijkingen elimineren in vgl 4
+     *      ga na dat vgl 4 dan geen x, y en z heeft
+     *      daarna gaan we bij 3 checked equations mbv vgl 4, variabele q elimineren
+     *      en dan stoppen we vgl 4 ook in de checked vergelijkingen
+     *
+     *   het resultaat is dat er nu in checked vergelijkineg, vier vgl zitten
+     *       de eerste heeft x, maar geen y, z en q)
+     *       de tweede heeft y, maar geen x, z en q
+     *       de derde  heeft z, maar geen x, y en q
+     *       de vierde heeft q, maar geen x, y en z
+     *
+     * en zo kunnen we alle vergelijkingen oppakken
+     */
     fun solve() {
         for (useEquation in eqList) {
 
-            for ((mainVariable, eq) in checkedEquationMap) {
+            for ((mainVariable, eq) in checkedEquationList) {
                 useEquation.eliminate(mainVariable, eq)
             }
 
             val eqMainVariable = useEquation.terms.keys.firstOrNull() ?: continue
 
-            for (equation in checkedEquationMap.values) {
+            for ((_, equation) in checkedEquationList) {
                 equation.eliminate(eqMainVariable, useEquation)
             }
-            checkedEquationMap[eqMainVariable] = useEquation
-            pivotVars.add(Pair(eqMainVariable, useEquation))
+            checkedEquationList.add( Pair(eqMainVariable, useEquation))
         }
     }
-
 }
 
-private const val EPS = 1e-9
 
 class Equation(
     val terms: MutableMap<String, Double>,
-    var rhs: Pair<Double, Double>
-) {
+    var rhs: Pair<Double, Double>) {
+
+    private val EPS = 1e-9
+
+
+    fun eliminate(mainVariable: String, other: Equation) {
+        val coefficientOfVariableToBeEliminated = terms[mainVariable] ?: return //if to be eliminated variable is not in this equation, then skip it
+
+        val factor = coefficientOfVariableToBeEliminated / other.terms[mainVariable]!! //?:throw Exception ("Not possible")
+
+        other.terms.forEach { (name, coefficient) ->
+            terms[name] = (terms[name]?:0.0) - factor * coefficient
+        }
+
+        rhs = Pair(rhs.first - factor * other.rhs.first, rhs.second - factor * other.rhs.second)
+
+        terms.remove(mainVariable)
+
+        // check for coefficents that became very small due to Floating point arithmetic.
+        // Theoretically, they should be 0, and cna therefore be removed
+        terms.entries.removeAll { (_, coeff) -> kotlin.math.abs(coeff) <= EPS }
+    }
 
     companion object {
         fun of(instr: Instruction): Equation {
@@ -203,25 +249,6 @@ class Equation(
             //    D is between E and B --> d = 0.5(e + b) --> d - 0.5(e + b) = (0,0) --> 2d - e - b = (0,0)
             return Equation(mutableMapOf(this.name to 2.0, this.first to -1.0, this.second to -1.0), Pair(0.0, 0.0))
         }
-    }
-
-    fun eliminate(variable: String, other: Equation) {
-        val variableToBeEliminated = terms[variable] ?: return //if to be eliminated variable is not in this equation, then skip it
-
-        val factor = variableToBeEliminated / other.terms.getValue(variable)
-
-        other.terms.forEach { (name, coeff) ->
-//            terms[name] = terms.getOrDefault(name, 0.0) - factor * coeff
-            terms[name] = (terms[name]?:0.0) - factor * coeff
-        }
-
-        rhs = Pair(rhs.first - factor * other.rhs.first, rhs.second - factor * other.rhs.second)
-
-        terms.remove(variable)
-
-        // check for coefficents that became very small due to Floating point arithmetic.
-        // Theoretically, they should be 0, and cna therefore be removed
-        terms.entries.removeAll { (_, coeff) -> kotlin.math.abs(coeff) <= EPS }
     }
 
     override fun toString(): String {
