@@ -1,19 +1,37 @@
 package tool.math
 
-class EquationSolver (
-    eqInputList: List<Equation>,
-    vectorLength: Int) {
+abstract class Equation(
+    val terms: Map<String, Double>,
+    val rhs: List<Double>) {
+
+    override fun toString(): String {
+        val res = StringBuilder()
+        for ((name, coeff) in terms) {
+            res.append("$coeff$name + ")
+        }
+        res.deleteAt(res.length-2).append(" = ${if (rhs.size == 1) rhs.first() else rhs}")
+        return res.toString()
+    }
+}
+
+class ScalarEquation(terms: Map<String, Double>, rhs: Double): Equation(terms, listOf(rhs))
+class VectorEquation(terms: Map<String, Double>, rhs: List<Double>): Equation(terms, rhs)
+
+class EquationSolver (eqInputList: List<Equation>) {
 
     init {
-        if (eqInputList.any { it.rhs.size != vectorLength })
-            throw ExceptionInInitializerError(" input has equations with a vector length of an rhs other than $vectorLength length")
+        val vectorDimension = eqInputList.firstOrNull()?.rhs?.size?: throw ExceptionInInitializerError(" no equations to solve")
+        if (eqInputList.any { it.rhs.size != vectorDimension })
+            throw ExceptionInInitializerError(" input has equations with different vector lengths")
     }
 
     private val eqList = eqInputList.map { MutableEquation (it.terms.toMutableMap(), it.rhs.toMutableList()) }.toMutableList()
     private val checkedEquationList = mutableListOf<Pair<String, MutableEquation>>()
 
-    fun getValueForVariable(variableName: String): List<Double> {
-        val eq = checkedEquationList.first{ it.first == variableName }.second
+    fun getValueForSolvedVariable(variableName: String): List<Double> {
+        val eq = checkedEquationList.firstOrNull{ it.first == variableName }?.second?:throw Exception("Cannot find variable in list of solved variables")
+        if (eq.terms.size != 1)
+            throw Exception("Equation not solved for variable $variableName: $eq")
         val factor = eq.terms[variableName]!!
         return eq.rhs.map { it / factor }
     }
@@ -31,13 +49,16 @@ class EquationSolver (
      *      daarna gaan we bij 3 checked equations mbv vgl 4, variabele q elimineren
      *      en dan stoppen we vgl 4 ook in de checked vergelijkingen
      *
-     *   het resultaat is dat er nu in checked vergelijkineg, vier vgl zitten
-     *       de eerste heeft x, maar geen y, z en q)
+     *   het resultaat is dat er nu in checked vergelijkingen, vier vgl zitten
+     *       de eerste heeft x, maar geen y, z en q
      *       de tweede heeft y, maar geen x, z en q
      *       de derde  heeft z, maar geen x, y en q
      *       de vierde heeft q, maar geen x, y en z
      *
-     * en zo kunnen we alle vergelijkingen oppakken
+     * en zo kunnen we alle vergelijkingen oppakken.
+     * Als alles gedaan is, dan hebben we dus in checked vergelijkingen uiteindelijk een ,ijst van vergelijkinegn staan,
+     *     elk met nog maar één variabele (de main Variabele). En dus hebben we een oplossing voor de set van vergelijkingen
+     *
      */
     fun solve() {
         for (useEquation in eqList) {
@@ -82,20 +103,6 @@ class EquationSolver (
             terms.entries.removeAll { (_, coeff) -> kotlin.math.abs(coeff) <= EPS }
         }
 
-    }
-}
-
-class Equation(
-    val terms: Map<String, Double>,
-    val rhs: List<Double>) {
-
-    override fun toString(): String {
-        val res = StringBuilder()
-        for ((name, coeff) in terms) {
-            res.append("$coeff$name + ")
-        }
-        res.deleteAt(res.length-2).append("= $rhs")
-        return res.toString()
     }
 }
 
