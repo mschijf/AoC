@@ -1,28 +1,70 @@
 package tool.math
 
+private const val EPS = 1e-9
+
+class ScalarEquation(terms: Map<String, Double>, rhs: Double): Equation(terms, listOf(rhs))
+class VectorEquation(terms: Map<String, Double>, rhs: List<Double>): Equation(terms, rhs)
+
 abstract class Equation(
     val terms: Map<String, Double>,
     val rhs: List<Double>) {
 
     override fun toString(): String {
-        val res = StringBuilder()
-        for ((name, coeff) in terms) {
-            res.append("$coeff$name + ")
-        }
-        res.deleteAt(res.length-2).append(" = ${if (rhs.size == 1) rhs.first() else rhs}")
-        return res.toString()
+        val lhs = terms.entries
+            .mapIndexed { index, (name, coeff) ->
+                val sign = when {
+                    coeff < 0 -> if (index == 0) "-" else " - "
+                    index == 0 -> ""
+                    else -> " + "
+                }
+                "$sign${kotlin.math.abs(coeff)}$name"
+            }
+            .joinToString("")
+            .ifEmpty { "?" }
+
+        return "$lhs = ${rhs.singleOrNull() ?: rhs}"
     }
 }
 
-class ScalarEquation(terms: Map<String, Double>, rhs: Double): Equation(terms, listOf(rhs))
-class VectorEquation(terms: Map<String, Double>, rhs: List<Double>): Equation(terms, rhs)
+
+/**
+ * Solves a system of scalar or vector equations.
+ *
+ * ## Usage
+ *
+ * 1. Create equations using either [ScalarEquation] or [VectorEquation].
+ *    - A scalar equation has the form `3x + 4y + 5z = 7`.
+ *    - A vector equation has the form `3x + 4y + 5z = (7, 8, 9)`,
+ *      where the right-hand side represents a three-dimensional vector.
+ *
+ * 2. Create an [EquationSolver] with a list of equations.
+ * 3. Call [solve] to solve the system.
+ * 4. Retrieve a variable's solved value using [getValueForSolvedVariable].
+ *
+ * ## Example
+ *
+ * ```kotlin
+ * val eq1 = ScalarEquation(mapOf("x" to 3.0, "y" to 4.0), 6.0)
+ * val eq2 = ScalarEquation(mapOf("x" to 2.0, "y" to 6.0), 0.0)
+ *
+ * val eqSolver = EquationSolver(listOf(eq1, eq2))
+ * eqSolver.solve()
+ *
+ * println(eqSolver.getValueForSolvedVariable("x"))
+ * ```
+ *
+ * @param eqInputList The equations to solve. All equations must have
+ *                    right-hand sides of the same dimension.
+ */
 
 class EquationSolver (eqInputList: List<Equation>) {
 
     init {
-        val vectorDimension = eqInputList.firstOrNull()?.rhs?.size?: throw ExceptionInInitializerError(" no equations to solve")
-        if (eqInputList.any { it.rhs.size != vectorDimension })
-            throw ExceptionInInitializerError(" input has equations with different vector lengths")
+        require(eqInputList.isNotEmpty()) { "No equations to solve" }
+        val vectorDimension = eqInputList.first().rhs.size
+        require(eqInputList.all { it.rhs.size  == vectorDimension })  {
+            "Input has equations with different vector lengths"
+        }
     }
 
     private val eqList = eqInputList.map { MutableEquation (it.terms.toMutableMap(), it.rhs.toMutableList()) }.toMutableList()
@@ -31,7 +73,7 @@ class EquationSolver (eqInputList: List<Equation>) {
     fun getValueForSolvedVariable(variableName: String): List<Double> {
         val eq = checkedEquationList.firstOrNull{ it.first == variableName }?.second?:throw Exception("Cannot find variable in list of solved variables")
         if (eq.terms.size != 1)
-            throw Exception("Equation not solved for variable $variableName: $eq")
+            return emptyList()
         val factor = eq.terms[variableName]!!
         return eq.rhs.map { it / factor }
     }
@@ -56,10 +98,11 @@ class EquationSolver (eqInputList: List<Equation>) {
      *       de vierde heeft q, maar geen x, y en z
      *
      * en zo kunnen we alle vergelijkingen oppakken.
-     * Als alles gedaan is, dan hebben we dus in checked vergelijkingen uiteindelijk een ,ijst van vergelijkinegn staan,
+     * Als alles gedaan is, dan hebben we dus in checked vergelijkingen uiteindelijk een lijst van vergelijkinegn staan,
      *     elk met nog maar één variabele (de main Variabele). En dus hebben we een oplossing voor de set van vergelijkingen
      *
      */
+
     fun solve() {
         for (useEquation in eqList) {
 
@@ -79,9 +122,6 @@ class EquationSolver (eqInputList: List<Equation>) {
     private class MutableEquation(
         val terms: MutableMap<String, Double>,
         val rhs: MutableList<Double>) {
-
-        private val EPS = 1e-9
-
 
         fun eliminate(mainVariable: String, other: MutableEquation) {
             val coefficientOfVariableToBeEliminated = terms[mainVariable] ?: return //if to be eliminated variable is not in this equation, then skip it
@@ -105,4 +145,3 @@ class EquationSolver (eqInputList: List<Equation>) {
 
     }
 }
-

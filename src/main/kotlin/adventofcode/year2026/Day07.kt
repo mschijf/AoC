@@ -3,7 +3,6 @@ package adventofcode.year2026
 import adventofcode.PuzzleSolverAbstract
 import tool.coordinate.twodimensional.Point
 import tool.coordinate.twodimensional.pos
-import tool.math.Equation
 import tool.math.EquationSolver
 import tool.math.VectorEquation
 import tool.mylambdas.substringBetween
@@ -30,7 +29,8 @@ class Day07(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Lava Flows",
          */
 
         val instructionList = inputLines.map { Instruction.of(it) }
-        val eqSolver = EquationSolver(instructionList.map{ it.toEquation() } )
+        val eqSolver = EquationSolver(instructionList.map { it.toEquation() })
+        println(instructionList.first().toEquation())
         eqSolver.solve()
 
         if (test) {
@@ -44,7 +44,7 @@ class Day07(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Lava Flows",
     }
 
 
-    private fun Instruction.toEquation(): Equation {
+    private fun Instruction.toEquation(): VectorEquation {
         return when (this) {
             is InstructionAt -> this.toEquation()
             is InstructionFrom ->  this.toEquation()
@@ -53,26 +53,27 @@ class Day07(test: Boolean) : PuzzleSolverAbstract(test, puzzleName="Lava Flows",
         }
     }
 
-    fun InstructionAt.toEquation(): Equation {
+    fun InstructionAt.toEquation(): VectorEquation {
         //    A is at 10606,13707
         return VectorEquation(
             mapOf(this.name to 1.0),
             listOf(this.position.x.toDouble(), this.position.y.toDouble()))
     }
 
-    fun InstructionFrom.toEquation(): Equation {
+    fun InstructionFrom.toEquation(): VectorEquation {
         //    B is +17,-161 from A --> b = a + (17,-161) --> b - a = (17,-161)
         return VectorEquation(
             mapOf(this.name to 1.0, this.from to -1.0),
             listOf(this.delta.x.toDouble(), this.delta.y.toDouble()))
     }
 
-    fun InstructionBetween.toEquation(): Equation {
+    fun InstructionBetween.toEquation(): VectorEquation {
         //    D is between E and B --> d = 0.5(e + b) --> d - 0.5(e + b) = (0,0) --> 2d - e - b = (0,0)
         return VectorEquation(
             mapOf(this.name to 2.0, this.first to -1.0, this.second to -1.0),
             listOf(0.0, 0.0))
     }
+
 }
 
 //=====================================================================================================================
